@@ -1,23 +1,31 @@
 # ChessPilot AI
 
-ChessPilot AI is an Android chess practice and analysis app built with Kotlin and Jetpack Compose.
+ChessPilot AI is an Android screen companion for chess practice. It is not a separate chess game.
 
-## Features in this version
+## Current prototype
 
-- Interactive chessboard with legal move validation.
-- Full standard chess rules supplied by Chesslib, including check, checkmate, stalemate, castling, en passant and promotion.
-- Undo last move and start a new game.
-- Local Stockfish 18 analysis using the lite NNUE network.
-- Position evaluation and best-move suggestion.
-- Optional **AI move** button applies Stockfish's best move to this app's own board.
-- GitHub Actions builds a debug APK and uploads it as an artifact.
+- Requests Android's special "display over other apps" permission for a floating panel.
+- Requests explicit MediaProjection consent before screen capture.
+- Runs capture in a foreground service with the required media-projection service type.
+- Displays a floating ChessPilot panel over other apps.
+- Acquires and releases screen frames through Android ImageReader. The panel reports when a frame arrives.
+- Does not tap squares or automate moves in third-party chess apps.
+
+## Planned next stages
+
+1. Detect the chessboard region and its orientation in captured frames.
+2. Recognize pieces and convert the position to FEN, with a confidence check and manual correction.
+3. Analyze the verified position with Stockfish.
+4. Draw a suggested move arrow in the overlay for the user to play manually.
+
+The current prototype captures frames but does not yet recognize chess positions or recommend moves. Those features must not be presented as complete until implemented and tested.
 
 ## Build
 
 Requirements:
 - JDK 17
-- Android SDK platform 37 (the app targets API 36 / Android 16)
-- Gradle 8.13
+- Android SDK platform 37
+- Gradle 9.5.0
 
 Run:
 
@@ -25,15 +33,10 @@ Run:
 gradle --no-daemon assembleDebug
 ```
 
-The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
-
-Every push to `main` triggers the **Android build** workflow. Open the repository's Actions tab, select the latest successful run, and download the `chesspilot-debug-apk` artifact.
+The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions uploads the debug APK as the `chesspilot-debug-apk` artifact after a successful build.
 
 ## Dependencies and licenses
 
-- [Chesslib](https://github.com/bhlangonijr/chesslib) — Apache License 2.0.
-- [Stockfish](https://github.com/official-stockfish/Stockfish) 18 via [Stockfish Multiplatform](https://github.com/Axl-Lvy/Stockfish-Multiplatform) — GPLv3. Review the upstream license and its distribution requirements before redistributing modified APKs.
-
-## Scope
-
-ChessPilot AI is designed for local chess practice and analysis on its own board. It does not automate play on third-party online chess services.
+- AndroidX Activity and Jetpack Compose.
+- Chesslib and Stockfish dependencies are retained for the upcoming board-position validation and analysis stages.
+- Stockfish is GPLv3; review its license and distribution requirements before distributing builds.
