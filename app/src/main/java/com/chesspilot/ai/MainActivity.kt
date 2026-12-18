@@ -233,7 +233,7 @@ private fun ChessPilotApp() {
                     }
                     OutlinedButton(onClick = {
                         if (!busy) {
-                            board.loadFromFen(Board.STARTING_FEN)
+                            board.loadFromFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
                             history = emptyList()
                             selected = null
                             evaluation = "Оценка: ещё не рассчитана"
