@@ -18,6 +18,8 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -40,14 +42,19 @@ class CaptureOverlayService : Service() {
     private var overlayView: LinearLayout? = null
     private var statusView: TextView? = null
     private val mainHandler = Handler(Looper.getMainLooper())
-    @Volatile private var captureRequested = false
-    private var frameCount = 0
+    @Volatile private var receivedFrames = 0
+    private var lastStatusFrame = 0
+    private var dragStartX = 0
+    private var dragStartY = 0
+    private var windowStartX = 0
+    private var windowStartY = 0
+    private var overlayParams: LayoutParams? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("ChessPilot AI активен")
-            .setContentText("Захват экрана включён. Распознавание доски пока не подключено.")
+            .setContentText("Поток экрана включён. Распознавание шахматной позиции ещё не подключено.")
             .setSmallIcon(android.R.drawable.ic_menu_search)
             .setOngoing(true)
             .build()
@@ -92,15 +99,15 @@ class CaptureOverlayService : Service() {
         val height = metrics.heightPixels.coerceAtLeast(1)
         val density = metrics.densityDpi
 
-        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).apply {
+        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3).apply {
             setOnImageAvailableListener({ reader ->
                 val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
-                    if (captureRequested) {
-                        captureRequested = false
-                        frameCount += 1
+                    receivedFrames += 1
+                    if (receivedFrames - lastStatusFrame >= 30) {
+                        lastStatusFrame = receivedFrames
                         mainHandler.post {
-                            statusView?.text = "Снимок экрана получен. Доска и фигуры пока не распознаются: модуль компьютерного зрения ещё не подключён."
+                            statusView?.text = "ЭКРАН ВИДЕН • получено кадров: $receivedFrames\nРаспознавание доски и расчёт хода пока не подключены."
                         }
                     }
                 } finally {
@@ -115,11 +122,34 @@ class CaptureOverlayService : Service() {
         )
     }
 
+    private fun makeDraggable(handle: View) {
+        handle.setOnTouchListener { _, event ->
+            val params = overlayParams ?: return@setOnTouchListener false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragStartX = event.rawX.toInt()
+                    dragStartY = event.rawY.toInt()
+                    windowStartX = params.x
+                    windowStartY = params.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = (windowStartX + dragStartX - event.rawX.toInt()).coerceAtLeast(0)
+                    params.y = (windowStartY + event.rawY.toInt() - dragStartY).coerceAtLeast(0)
+                    try { windowManager?.updateViewLayout(overlayView, params) } catch (_: Exception) { }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+    }
+
     private fun showOverlay() {
         val wm = windowManager ?: return
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 16, 18, 16)
+            setPadding(18, 14, 18, 14)
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.rgb(7, 19, 33))
                 cornerRadius = 28f
@@ -127,26 +157,19 @@ class CaptureOverlayService : Service() {
             }
         }
         val brand = TextView(this).apply {
-            text = "♞  CHESSPILOT AI"
+            text = "☰  ПЕРЕМЕЩАЙ ПАНЕЛЬ  •  CHESSPILOT AI"
             setTextColor(Color.rgb(245, 184, 46))
-            textSize = 16f
+            textSize = 13f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(0, 0, 0, 10)
         }
+        makeDraggable(brand)
+
         statusView = TextView(this).apply {
-            text = "Захват экрана активен. Анализ позиции ещё не реализован."
+            text = "ПОДКЛЮЧАЮ ПОТОК ЭКРАНА…\nРаспознавание шахмат ещё не подключено."
             setTextColor(Color.WHITE)
             textSize = 12f
             setPadding(0, 0, 0, 10)
-        }
-        val capture = Button(this).apply {
-            text = "ПОЛУЧИТЬ КАДР ЭКРАНА"
-            setTextColor(Color.rgb(7, 19, 33))
-            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)))
-            setOnClickListener {
-                captureRequested = true
-                statusView?.text = "Запрашиваю один кадр экрана…"
-            }
         }
         val close = Button(this).apply {
             text = "ЗАКРЫТЬ ПАНЕЛЬ"
@@ -156,7 +179,6 @@ class CaptureOverlayService : Service() {
         }
         root.addView(brand)
         root.addView(statusView)
-        root.addView(capture)
         root.addView(close)
         val params = LayoutParams(
             LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
@@ -169,6 +191,7 @@ class CaptureOverlayService : Service() {
             y = 160
         }
         overlayView = root
+        overlayParams = params
         try {
             wm.addView(root, params)
         } catch (_: Exception) {
@@ -187,8 +210,10 @@ class CaptureOverlayService : Service() {
     override fun onDestroy() {
         try { overlayView?.let { windowManager?.removeView(it) } } catch (_: Exception) { }
         overlayView = null
+        overlayParams = null
         virtualDisplay?.release()
         virtualDisplay = null
+        imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
         projection?.stop()
