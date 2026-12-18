@@ -90,7 +90,7 @@ private fun ChessPilotApp() {
                 bestLine = "Лучший ход: ${result.bestMove}" +
                     (result.ponderMove?.let { " · ответ: $it" } ?: "")
                 if (playBestMove && board.fen == fen) {
-                    val legal = board.legalMoves.firstOrNull { it.toString() == result.bestMove }
+                    val legal = board.legalMoves().firstOrNull { it.toString() == result.bestMove }
                     if (legal != null) {
                         finishMove(legal)
                         status = "Stockfish сделал ход ${result.bestMove}. ${gameStatus(board)}"
@@ -139,7 +139,7 @@ private fun ChessPilotApp() {
                                 val square = squareAt(row, col)
                                 val piece = board.getPiece(square)
                                 val legalTargets = if (selected == null) emptySet()
-                                    else board.legalMoves.filter { it.from == selected }.map { it.to }.toSet()
+                                    else board.legalMoves().filter { it.from == selected }.map { it.to }.toSet()
                                 val isSelected = selected == square
                                 val isTarget = square in legalTargets
                                 val base = if ((row + col) % 2 == 0) LightSquare else DarkSquare
@@ -161,7 +161,7 @@ private fun ChessPilotApp() {
                                                     selected = square
                                                 }
                                             } else {
-                                                val chosen = board.legalMoves.firstOrNull {
+                                                val chosen = board.legalMoves().firstOrNull {
                                                     it.from == current && it.to == square &&
                                                         (it.promotion == Piece.WHITE_QUEEN ||
                                                             it.promotion == Piece.BLACK_QUEEN ||
