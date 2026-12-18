@@ -16,7 +16,7 @@ ChessPilot AI is an Android chess practice and analysis app built with Kotlin an
 
 Requirements:
 - JDK 17
-- Android SDK platform 36
+- Android SDK platform 37 (the app targets API 36 / Android 16)
 - Gradle 8.13
 
 Run:
