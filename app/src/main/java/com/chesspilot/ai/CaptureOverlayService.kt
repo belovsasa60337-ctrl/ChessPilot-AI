@@ -125,24 +125,41 @@ class CaptureOverlayService : Service() {
         val wm = windowManager ?: return
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14, 12, 14, 12)
-            setBackgroundColor(Color.rgb(25, 35, 48))
+            setPadding(18, 16, 18, 16)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(7, 19, 33))
+                cornerRadius = 28f
+                setStroke(2, Color.rgb(0, 190, 225))
+            }
+        }
+        val brand = TextView(this).apply {
+            text = "♞  CHESSPILOT AI"
+            setTextColor(Color.rgb(245, 184, 46))
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, 0, 0, 10)
         }
         statusView = TextView(this).apply {
-            text = "ChessPilot готов"
+            text = "Помощник активен"
             setTextColor(Color.WHITE)
             textSize = 12f
+            setPadding(0, 0, 0, 10)
         }
         val capture = Button(this).apply {
-            text = "СНИМОК / АНАЛИЗ"
+            text = "СЧИТАТЬ ПОЗИЦИЮ"
+            setTextColor(Color.rgb(7, 19, 33))
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)))
             setOnClickListener {
-                statusView?.text = "Запрашиваю свежий кадр экрана…"
+                statusView?.text = "Экран захватывается. Распознавание шахматной позиции пока не подключено."
             }
         }
         val close = Button(this).apply {
-            text = "ЗАКРЫТЬ"
+            text = "ЗАКРЫТЬ ПАНЕЛЬ"
+            setTextColor(Color.WHITE)
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(25, 43, 62)))
             setOnClickListener { stopSelf() }
         }
+        root.addView(brand)
         root.addView(statusView)
         root.addView(capture)
         root.addView(close)
