@@ -23,7 +23,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.graphics.Color
-import android.view.Window
 import android.view.WindowManager.LayoutParams
 
 class CaptureOverlayService : Service() {
@@ -41,23 +40,21 @@ class CaptureOverlayService : Service() {
     private var overlayView: LinearLayout? = null
     private var statusView: TextView? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var captureRequested = false
     private var frameCount = 0
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("ChessPilot AI активен")
-            .setContentText("Захват экрана работает, нажми плавающую кнопку для снимка.")
+            .setContentText("Захват экрана включён. Распознавание доски пока не подключено.")
             .setSmallIcon(android.R.drawable.ic_menu_search)
             .setOngoing(true)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
+            startForeground(NOTIFICATION_ID, notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
@@ -77,9 +74,7 @@ class CaptureOverlayService : Service() {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
             projection?.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    stopSelf()
-                }
+                override fun onStop() { stopSelf() }
             }, mainHandler)
             startCapture()
             showOverlay()
@@ -99,25 +94,24 @@ class CaptureOverlayService : Service() {
 
         imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).apply {
             setOnImageAvailableListener({ reader ->
-                val image = reader.acquireLatestImage()
-                if (image != null) {
-                    image.close()
-                    frameCount += 1
-                    mainHandler.post {
-                        statusView?.text = "Кадр экрана получен (#$frameCount). Распознавание доски добавим следующим этапом."
+                val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    if (captureRequested) {
+                        captureRequested = false
+                        frameCount += 1
+                        mainHandler.post {
+                            statusView?.text = "Снимок экрана получен. Доска и фигуры пока не распознаются: модуль компьютерного зрения ещё не подключён."
+                        }
                     }
+                } finally {
+                    image.close()
                 }
             }, mainHandler)
         }
         virtualDisplay = projection?.createVirtualDisplay(
-            "ChessPilotScreenCapture",
-            width,
-            height,
-            density,
+            "ChessPilotScreenCapture", width, height, density,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader?.surface,
-            null,
-            mainHandler
+            imageReader?.surface, null, mainHandler
         )
     }
 
@@ -140,17 +134,18 @@ class CaptureOverlayService : Service() {
             setPadding(0, 0, 0, 10)
         }
         statusView = TextView(this).apply {
-            text = "Помощник активен"
+            text = "Захват экрана активен. Анализ позиции ещё не реализован."
             setTextColor(Color.WHITE)
             textSize = 12f
             setPadding(0, 0, 0, 10)
         }
         val capture = Button(this).apply {
-            text = "СЧИТАТЬ ПОЗИЦИЮ"
+            text = "ПОЛУЧИТЬ КАДР ЭКРАНА"
             setTextColor(Color.rgb(7, 19, 33))
             setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)))
             setOnClickListener {
-                statusView?.text = "Экран захватывается. Распознавание шахматной позиции пока не подключено."
+                captureRequested = true
+                statusView?.text = "Запрашиваю один кадр экрана…"
             }
         }
         val close = Button(this).apply {
@@ -164,8 +159,7 @@ class CaptureOverlayService : Service() {
         root.addView(capture)
         root.addView(close)
         val params = LayoutParams(
-            LayoutParams.WRAP_CONTENT,
-            LayoutParams.WRAP_CONTENT,
+            LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
             LayoutParams.TYPE_APPLICATION_OVERLAY,
             LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
@@ -184,19 +178,14 @@ class CaptureOverlayService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "ChessPilot screen capture",
-                NotificationManager.IMPORTANCE_LOW
-            )
+            val channel = NotificationChannel(CHANNEL_ID, "ChessPilot screen capture",
+                NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
     override fun onDestroy() {
-        try {
-            overlayView?.let { windowManager?.removeView(it) }
-        } catch (_: Exception) { }
+        try { overlayView?.let { windowManager?.removeView(it) } } catch (_: Exception) { }
         overlayView = null
         virtualDisplay?.release()
         virtualDisplay = null
